@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Audio Chat - Record & Chat</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        .recorder {
+            text-align: center;
+            margin: 20px 0;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 5px;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        #stopRecord {
+            background-color: #dc3545;
+        }
+        #stopRecord:hover {
+            background-color: #c82333;
+        }
+        .status {
+            text-align: center;
+            margin: 10px 0;
+            font-weight: bold;
+            color: #666;
+        }
+        .response {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #e9ecef;
+            border-radius: 5px;
+        }
+        audio {
+            width: 100%;
+            margin-top: 10px;
+        }
+        .timer {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+            margin: 10px 0;
+        }
+        .tips {
+            background-color: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 5px;
+            padding: 10px;
+            margin: 10px 0;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎤 Audio Chat Assistant</h1>
+        
+        <div class="tips">
+            <strong>💡 Tips for better recording:</strong>
+            <ul>
+                <li>Speak clearly and close to the microphone</li>
+                <li>Record for at least 3-5 seconds</li>
+                <li>Make sure your microphone permissions are enabled</li>
+                <li>Avoid background noise</li>
+            </ul>
+        </div>
+        
+        <div class="recorder">
+            <button id="startRecord">🎤 Start Recording</button>
+            <button id="stopRecord" disabled>⏹️ Stop Recording</button>
+            <button id="submitRecord" disabled>📤 Submit Recording</button>
+        </div>
+
+        <div class="status">
+            <div class="timer" id="timer">00:00</div>
+            <div id="recordingStatus">Ready to record</div>
+        </div>
+
+        <div id="response" class="response" style="display: none;">
+            <h3>Response:</h3>
+            <p id="replyText"></p>
+            <audio id="audioPlayer" controls></audio>
+        </div>
+
+        <div id="error" style="color: red; display: none;"></div>
+        
+        <!-- Audio preview (hidden) -->
+        <audio id="audioPreview" style="display: none;" controls></audio>
+    </div>
+
+    <script>
+        let mediaRecorder;
+        let audioChunks = [];
+        let recordingTimer;
+        let seconds = 0;
+        let audioBlob;
+
+        const startButton = document.getElementById('startRecord');
+        const stopButton = document.getElementById('stopRecord');
+        const submitButton = document.getElementById('submitRecord');
+        const statusDiv = document.getElementById('recordingStatus');
+        const timerDiv = document.getElementById('timer');
+        const responseDiv = document.getElementById('response');
+        const replyText = document.getElementById('replyText');
+        const audioPlayer = document.getElementById('audioPlayer');
+        const audioPreview = document.getElementById('audioPreview');
+        const errorDiv = document.getElementById('error');
+
+        // Check if browser supports audio recording
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showError('Audio recording is not supported in your browser. Please use Chrome, Firefox, or Edge.');
+            startButton.disabled = true;
+        }
+
+        startButton.addEventListener('click', startRecording);
+        stopButton.addEventListener('click', stopRecording);
+        submitButton.addEventListener('click', submitRecording);
+
+        function startRecording() {
+            audioChunks = [];
+            seconds = 0;
+            updateTimer();
+            hideError();
+            hideResponse();
+            
+            navigator.mediaDevices.getUserMedia({ 
+                audio: {
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    sampleRate: 44100
+                }
+            })
+            .then(stream => {
+                mediaRecorder = new MediaRecorder(stream, {
+                    mimeType: 'audio/webm;codecs=opus'
+                });
+                
+                mediaRecorder.ondataavailable = event => {
+                    audioChunks.push(event.data);
+                };
+
+                mediaRecorder.onstop = () => {
+                    audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                    
+                    // Create preview to verify recording worked
+                    const audioURL = URL.createObjectURL(audioBlob);
+                    audioPreview.src = audioURL;
+                    
+                    // Play preview automatically to verify recording
+                    audioPreview.play().catch(() => {
+                        console.log('Auto-play prevented, user interaction required');
+                    });
+                    
+                    statusDiv.textContent = 'Recording complete! Click Submit to send.';
+                    statusDiv.style.color = 'green';
+                    submitButton.disabled = false;
+                };
+
+                mediaRecorder.start(1000); // Collect data every second
+                startButton.disabled = true;
+                stopButton.disabled = false;
+                statusDiv.textContent = 'Recording... Speak now!';
+                statusDiv.style.color = 'red';
+                
+                // Start timer
+                recordingTimer = setInterval(updateTimer, 1000);
+            })
+            .catch(err => {
+                showError('Error accessing microphone: ' + err.message + '. Please check your microphone permissions.');
+            });
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+                clearInterval(recordingTimer);
+                
+                // Stop all audio tracks
+                if (mediaRecorder.stream) {
+                    mediaRecorder.stream.getTracks().forEach(track => track.stop());
+                }
+                
+                startButton.disabled = false;
+                stopButton.disabled = true;
+            }
+        }
+
+        function updateTimer() {
+            seconds++;
+            const minutes = Math.floor(seconds / 60);
+            const remainingSeconds = seconds % 60;
+            timerDiv.textContent = `${minutes.toString().padStart(2, '0')}:${remainingSeconds.toString().padStart(2, '0')}`;
+            
+            // Auto-stop after 30 seconds to prevent long recordings
+            if (seconds >= 30) {
+                stopRecording();
+            }
+        }
+
+        async function submitRecording() {
+            if (!audioBlob) {
+                showError('No recording to submit. Please record first.');
+                return;
+            }
+
+            // Check if recording is at least 2 seconds
+            if (seconds < 2) {
+                showError('Recording is too short. Please record for at least 3 seconds.');
+                return;
+            }
+
+            submitButton.disabled = true;
+            statusDiv.textContent = 'Processing your audio...';
+            statusDiv.style.color = 'blue';
+            hideError();
+
+            const formData = new FormData();
+            formData.append('audio', audioBlob, 'recording.webm');
+
+            try {
+                const response = await fetch('/api/audio-chat', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || `Server error: ${response.status}`);
+                }
+
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+                
+                // Display response
+                replyText.textContent = data.reply;
+                if (data.audioPath) {
+                    audioPlayer.src = data.audioPath;
+                }
+                responseDiv.style.display = 'block';
+                
+                statusDiv.textContent = 'Response received!';
+                statusDiv.style.color = 'green';
+
+            } catch (error) {
+                showError('Error: ' + error.message);
+                statusDiv.textContent = 'Error occurred';
+                statusDiv.style.color = 'red';
+            } finally {
+                submitButton.disabled = false;
+            }
+        }
+
+        function showError(message) {
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+        }
+
+        function hideError() {
+            errorDiv.style.display = 'none';
+        }
+
+        function hideResponse() {
+            responseDiv.style.display = 'none';
+        }
+
+        // Add keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (e.key === ' ' && !mediaRecorder) {
+                startRecording();
+            } else if (e.key === 'Escape' && mediaRecorder && mediaRecorder.state === 'recording') {
+                stopRecording();
+            }
+        });
+    </script>
+</body>
+</html>

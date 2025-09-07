@@ -1,0 +1,44 @@
+# ---------------------
+# Go related
+# ---------------------
+/bin/
+/build/
+/dist/
+/out/
+/tmp/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Go workspace files
+go.work
+go.work.sum
+
+# ---------------------
+# Node.js related
+# ---------------------
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ---------------------
+# Environment / Config
+# ---------------------
+.env
+*.local
+config.json
+
+# ---------------------
+# OS / Editor junk
+# ---------------------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
